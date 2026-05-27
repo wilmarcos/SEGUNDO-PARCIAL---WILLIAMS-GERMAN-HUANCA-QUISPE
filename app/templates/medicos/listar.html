@@ -1,0 +1,304 @@
+{% extends 'base.html' %}
+{% block title %}Médicos - MediControl{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-person-badge text-primary"></i>Médicos</h1>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalRegistrarMedico">
+        <i class="bi bi-plus-lg me-1"></i> Registrar Médico
+    </button>
+</div>
+
+<div class="card table-wrapper">
+    {% if medicos %}
+    <table class="table table-hover mb-0">
+        <thead>
+            <tr>
+                <th style="width: 60px">#</th>
+                <th>Nombre</th>
+                <th>Especialidad</th>
+                <th style="width: 80px">Citas</th>
+                <th style="width: 140px" class="text-center">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in medicos %}
+            <tr>
+                <td class="table-id">{{ m.id }}</td>
+                <td class="table-name">
+                    <i class="bi bi-person-fill me-2 text-primary"></i>{{ m.nombre }}
+                </td>
+                <td><span class="badge badge-specialty">{{ m.especialidad }}</span></td>
+                <td><span class="stat-badge"><i class="bi bi-calendar2-week"></i>{{ m.citas|length }}</span></td>
+                <td class="text-center">
+                    <div class="btn-group-actions">
+                        <button type="button" class="btn btn-sm btn-action btn-action-edit"
+                                title="Editar" data-bs-toggle="modal" data-bs-target="#modalEditarMedico"
+                                onclick="cargarDatosMedico({{ m.id }}, '{{ m.nombre }}', '{{ m.especialidad }}')">
+                            <i class="bi bi-pencil-fill"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-action btn-action-delete"
+                                title="Eliminar" data-bs-toggle="modal" data-bs-target="#modalEliminarMedico"
+                                onclick="confirmarEliminacion({{ m.id }}, '{{ m.nombre }}')">
+                            <i class="bi bi-trash-fill"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <i class="bi bi-person-badge"></i>
+        <p>No hay médicos registrados</p>
+        <small class="text-muted">Comienza creando un nuevo médico</small>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal Registrar Médico -->
+<div class="modal fade" id="modalRegistrarMedico" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary">
+                <h5 class="modal-title" id="modalLabel">
+                    <i class="bi bi-person-badge"></i>Registrar Médico
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formRegistrarMedico" method="POST" action="{{ url_for('bp_medicos.crear') }}">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label" for="medicoNombre">
+                            <i class="bi bi-person-fill"></i> Nombre completo
+                        </label>
+                        <input type="text" id="medicoNombre" name="nombre" class="form-control" 
+                               placeholder="Ej: Dr. Juan Pérez" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="medicoEspecialidad">
+                            <i class="bi bi-hospital"></i> Especialidad
+                        </label>
+                        <input type="text" id="medicoEspecialidad" name="especialidad" class="form-control" 
+                               placeholder="Ej: Cardiología" required>
+                    </div>
+                    <div id="alertaError" class="alert alert-danger d-none" role="alert">
+                        <i class="bi bi-exclamation-circle me-2"></i><span id="errorText"></span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-x-lg me-1"></i> Cancelar
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1"></i> Registrar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('formRegistrarMedico').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const nombre = this.nombre.value.trim();
+        const especialidad = this.especialidad.value.trim();
+        const alertaError = document.getElementById('alertaError');
+        const errorText = document.getElementById('errorText');
+        
+        // Validar campos
+        if (!nombre || !especialidad) {
+            errorText.textContent = 'Todos los campos son obligatorios.';
+            alertaError.classList.remove('d-none');
+            return;
+        }
+        
+        // Enviar datos
+        fetch('{{ url_for("bp_medicos.crear") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: new URLSearchParams({
+                'nombre': nombre,
+                'especialidad': especialidad
+            })
+        })
+        .then(response => {
+            if (response.ok) {
+                // Cerrar modal
+                const modal = bootstrap.Modal.getInstance(document.getElementById('modalRegistrarMedico'));
+                modal.hide();
+                
+                // Limpiar formulario
+                document.getElementById('formRegistrarMedico').reset();
+                
+                // Recargar página
+                location.reload();
+            } else {
+                errorText.textContent = 'Error al registrar el médico.';
+                alertaError.classList.remove('d-none');
+            }
+        })
+        .catch(error => {
+            errorText.textContent = 'Error de conexión.';
+            alertaError.classList.remove('d-none');
+        });
+    });
+</script>
+
+<!-- Modal Editar Médico -->
+<div class="modal fade" id="modalEditarMedico" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary">
+                <h5 class="modal-title" id="modalLabel">
+                    <i class="bi bi-pencil"></i>Editar Médico
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formEditarMedico" method="POST">
+                <div class="modal-body">
+                    <input type="hidden" id="medico_id" name="medico_id">
+                    <div class="form-group">
+                        <label class="form-label" for="editNombre">
+                            <i class="bi bi-person-fill"></i> Nombre completo
+                        </label>
+                        <input type="text" id="editNombre" name="nombre" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="editEspecialidad">
+                            <i class="bi bi-hospital"></i> Especialidad
+                        </label>
+                        <input type="text" id="editEspecialidad" name="especialidad" class="form-control" required>
+                    </div>
+                    <div id="alertaErrorEdit" class="alert alert-danger d-none" role="alert">
+                        <i class="bi bi-exclamation-circle me-2"></i><span id="errorTextEdit"></span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-x-lg me-1"></i> Cancelar
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1"></i> Guardar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Eliminar Médico -->
+<div class="modal fade" id="modalEliminarMedico" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger">
+                <h5 class="modal-title" id="modalLabel">
+                    <i class="bi bi-trash"></i>Eliminar Médico
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0">
+                    ¿Está seguro de que desea eliminar al médico <strong id="nombreMedicoEliminar"></strong>?
+                </p>
+                <p class="text-muted small mt-2 mb-0">
+                    Esta acción no se puede deshacer.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg me-1"></i> Cancelar
+                </button>
+                <button type="button" class="btn btn-danger" id="btnConfirmarEliminar">
+                    <i class="bi bi-trash-fill me-1"></i> Eliminar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let medicoIdAEliminar = null;
+
+    function cargarDatosMedico(id, nombre, especialidad) {
+        document.getElementById('medico_id').value = id;
+        document.getElementById('editNombre').value = nombre;
+        document.getElementById('editEspecialidad').value = especialidad;
+        document.getElementById('alertaErrorEdit').classList.add('d-none');
+    }
+
+    function confirmarEliminacion(id, nombre) {
+        medicoIdAEliminar = id;
+        document.getElementById('nombreMedicoEliminar').textContent = nombre;
+    }
+
+    document.getElementById('formEditarMedico').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const medicoId = document.getElementById('medico_id').value;
+        const nombre = document.getElementById('editNombre').value.trim();
+        const especialidad = document.getElementById('editEspecialidad').value.trim();
+        const alertaError = document.getElementById('alertaErrorEdit');
+        const errorText = document.getElementById('errorTextEdit');
+        
+        if (!nombre || !especialidad) {
+            errorText.textContent = 'Todos los campos son obligatorios.';
+            alertaError.classList.remove('d-none');
+            return;
+        }
+        
+        fetch(`/medicos/editar/${medicoId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: new URLSearchParams({
+                'nombre': nombre,
+                'especialidad': especialidad
+            })
+        })
+        .then(response => {
+            if (response.ok) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('modalEditarMedico'));
+                modal.hide();
+                location.reload();
+            } else {
+                errorText.textContent = 'Error al actualizar el médico.';
+                alertaError.classList.remove('d-none');
+            }
+        })
+        .catch(error => {
+            errorText.textContent = 'Error de conexión.';
+            alertaError.classList.remove('d-none');
+        });
+    });
+
+    document.getElementById('btnConfirmarEliminar').addEventListener('click', function() {
+        if (!medicoIdAEliminar) return;
+        
+        fetch(`/medicos/eliminar/${medicoIdAEliminar}`, {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(response => {
+            if (response.ok) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('modalEliminarMedico'));
+                modal.hide();
+                location.reload();
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+        });
+    });
+</script>
+{% endblock %}

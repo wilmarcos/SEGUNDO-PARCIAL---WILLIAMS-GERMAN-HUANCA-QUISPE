@@ -1,0 +1,374 @@
+{% extends 'base.html' %}
+{% block title %}Citas - MediControl{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1><i class="bi bi-calendar-check text-warning"></i>Citas Médicas</h1>
+    <button type="button" class="btn btn-warning text-dark" data-bs-toggle="modal" data-bs-target="#modalRegistrarCita">
+        <i class="bi bi-plus-lg me-1"></i> Registrar Cita
+    </button>
+</div>
+
+<div class="card table-wrapper">
+    {% if citas %}
+    <table class="table table-hover mb-0">
+        <thead>
+            <tr>
+                <th style="width: 60px">#</th>
+                <th style="width: 110px">Fecha</th>
+                <th style="width: 80px">Hora</th>
+                <th>Médico</th>
+                <th>Paciente</th>
+                <th style="width: 140px" class="text-center">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in citas %}
+            <tr>
+                <td class="table-id">{{ c.id }}</td>
+                <td>
+                    <span class="stat-badge">
+                        <i class="bi bi-calendar3"></i>{{ c.fecha.strftime('%d/%m/%Y') }}
+                    </span>
+                </td>
+                <td>
+                    <i class="bi bi-clock text-warning me-1"></i>{{ c.hora.strftime('%H:%M') }}
+                </td>
+                <td>
+                    <div class="table-name">{{ c.medico.nombre }}</div>
+                    <small class="table-secondary">{{ c.medico.especialidad }}</small>
+                </td>
+                <td class="table-name">{{ c.paciente.nombre }}</td>
+                <td class="text-center">
+                    <div class="btn-group-actions">
+                        <button type="button" class="btn btn-sm btn-action btn-action-edit"
+                                title="Editar" data-bs-toggle="modal" data-bs-target="#modalEditarCita"
+                                onclick="cargarDatosCita({{ c.id }}, '{{ c.fecha.strftime('%Y-%m-%d') }}', '{{ c.hora.strftime('%H:%M') }}', {{ c.medico_id }}, {{ c.paciente_id }})">
+                            <i class="bi bi-pencil-fill"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-action btn-action-delete"
+                                title="Eliminar" data-bs-toggle="modal" data-bs-target="#modalEliminarCita"
+                                onclick="confirmarEliminacionCita({{ c.id }}, '{{ c.medico.nombre }}', '{{ c.paciente.nombre }}', '{{ c.fecha.strftime('%d/%m/%Y') }}')">
+                            <i class="bi bi-trash-fill"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <i class="bi bi-calendar-check"></i>
+        <p>No hay citas registradas</p>
+        <small class="text-muted">Comienza creando una nueva cita</small>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal Registrar Cita -->
+<div class="modal fade" id="modalRegistrarCita" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-warning">
+                <h5 class="modal-title" id="modalLabel">
+                    <i class="bi bi-calendar-check"></i>Registrar Cita Médica
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formRegistrarCita" method="POST" action="{{ url_for('bp_citas.crear') }}">
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" for="citaFecha">
+                                <i class="bi bi-calendar3"></i> Fecha
+                            </label>
+                            <input type="date" id="citaFecha" name="fecha" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="citaHora">
+                                <i class="bi bi-clock"></i> Hora
+                            </label>
+                            <input type="time" id="citaHora" name="hora" class="form-control" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="medico_id">
+                            <i class="bi bi-person-badge"></i> Médico
+                        </label>
+                        <select id="medico_id" name="medico_id" class="form-select" required>
+                            <option value="">-- Seleccionar médico --</option>
+                            {% for m in medicos %}
+                            <option value="{{ m.id }}">{{ m.nombre }} — {{ m.especialidad }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="paciente_id">
+                            <i class="bi bi-person-heart"></i> Paciente
+                        </label>
+                        <select id="paciente_id" name="paciente_id" class="form-select" required>
+                            <option value="">-- Seleccionar paciente --</option>
+                            {% for p in pacientes %}
+                            <option value="{{ p.id }}">{{ p.nombre }} — {{ p.telefono }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div id="alertaError" class="alert alert-danger d-none" role="alert">
+                        <i class="bi bi-exclamation-circle me-2"></i><span id="errorText"></span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-x-lg me-1"></i> Cancelar
+                    </button>
+                    <button type="submit" class="btn btn-warning text-dark">
+                        <i class="bi bi-check-lg me-1"></i> Registrar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('formRegistrarCita').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const fecha = this.fecha.value;
+        const hora = this.hora.value;
+        const medico_id = this.medico_id.value;
+        const paciente_id = this.paciente_id.value;
+        const alertaError = document.getElementById('alertaError');
+        const errorText = document.getElementById('errorText');
+        
+        // Validar campos
+        if (!fecha || !hora || !medico_id || !paciente_id) {
+            errorText.textContent = 'Todos los campos son obligatorios.';
+            alertaError.classList.remove('d-none');
+            return;
+        }
+        
+        // Enviar datos
+        fetch('{{ url_for("bp_citas.crear") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: new URLSearchParams({
+                'fecha': fecha,
+                'hora': hora,
+                'medico_id': medico_id,
+                'paciente_id': paciente_id
+            })
+        })
+        .then(response => {
+            if (response.ok) {
+                // Cerrar modal
+                const modal = bootstrap.Modal.getInstance(document.getElementById('modalRegistrarCita'));
+                modal.hide();
+                
+                // Limpiar formulario
+                document.getElementById('formRegistrarCita').reset();
+                
+                // Recargar página
+                location.reload();
+            } else {
+                errorText.textContent = 'Error al registrar la cita.';
+                alertaError.classList.remove('d-none');
+            }
+        })
+        .catch(error => {
+            errorText.textContent = 'Error de conexión.';
+            alertaError.classList.remove('d-none');
+        });
+    });
+</script>
+
+<!-- Modal Editar Cita -->
+<div class="modal fade" id="modalEditarCita" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-warning">
+                <h5 class="modal-title" id="modalLabel">
+                    <i class="bi bi-pencil"></i>Editar Cita Médica
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formEditarCita" method="POST">
+                <div class="modal-body">
+                    <input type="hidden" id="cita_id" name="cita_id">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" for="editFechaCita">
+                                <i class="bi bi-calendar3"></i> Fecha
+                            </label>
+                            <input type="date" id="editFechaCita" name="fecha" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="editHoraCita">
+                                <i class="bi bi-clock"></i> Hora
+                            </label>
+                            <input type="time" id="editHoraCita" name="hora" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="editMedicoCita">
+                            <i class="bi bi-person-badge"></i> Médico
+                        </label>
+                        <select id="editMedicoCita" name="medico_id" class="form-select" required>
+                            <option value="">-- Seleccionar médico --</option>
+                            {% for m in medicos %}
+                            <option value="{{ m.id }}">{{ m.nombre }} — {{ m.especialidad }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="editPacienteCita">
+                            <i class="bi bi-person-heart"></i> Paciente
+                        </label>
+                        <select id="editPacienteCita" name="paciente_id" class="form-select" required>
+                            <option value="">-- Seleccionar paciente --</option>
+                            {% for p in pacientes %}
+                            <option value="{{ p.id }}">{{ p.nombre }} — {{ p.telefono }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div id="alertaErrorEditCita" class="alert alert-danger d-none" role="alert">
+                        <i class="bi bi-exclamation-circle me-2"></i><span id="errorTextEditCita"></span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-x-lg me-1"></i> Cancelar
+                    </button>
+                    <button type="submit" class="btn btn-warning text-dark">
+                        <i class="bi bi-check-lg me-1"></i> Guardar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Eliminar Cita -->
+<div class="modal fade" id="modalEliminarCita" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger">
+                <h5 class="modal-title" id="modalLabel">
+                    <i class="bi bi-trash"></i>Eliminar Cita
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0">
+                    ¿Está seguro de que desea eliminar la cita de <strong id="nombreMedicoEliminarCita"></strong> con <strong id="nombrePacienteEliminarCita"></strong> el <strong id="fechaEliminarCita"></strong>?
+                </p>
+                <p class="text-muted small mt-2 mb-0">
+                    Esta acción no se puede deshacer.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg me-1"></i> Cancelar
+                </button>
+                <button type="button" class="btn btn-danger" id="btnConfirmarEliminarCita">
+                    <i class="bi bi-trash-fill me-1"></i> Eliminar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let citaIdAEliminar = null;
+
+    function cargarDatosCita(id, fecha, hora, medicoId, pacienteId) {
+        document.getElementById('cita_id').value = id;
+        document.getElementById('editFechaCita').value = fecha;
+        document.getElementById('editHoraCita').value = hora;
+        document.getElementById('editMedicoCita').value = medicoId;
+        document.getElementById('editPacienteCita').value = pacienteId;
+        document.getElementById('alertaErrorEditCita').classList.add('d-none');
+    }
+
+    function confirmarEliminacionCita(id, medico, paciente, fecha) {
+        citaIdAEliminar = id;
+        document.getElementById('nombreMedicoEliminarCita').textContent = medico;
+        document.getElementById('nombrePacienteEliminarCita').textContent = paciente;
+        document.getElementById('fechaEliminarCita').textContent = fecha;
+    }
+
+    document.getElementById('formEditarCita').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const citaId = document.getElementById('cita_id').value;
+        const fecha = document.getElementById('editFechaCita').value;
+        const hora = document.getElementById('editHoraCita').value;
+        const medicoId = document.getElementById('editMedicoCita').value;
+        const pacienteId = document.getElementById('editPacienteCita').value;
+        const alertaError = document.getElementById('alertaErrorEditCita');
+        const errorText = document.getElementById('errorTextEditCita');
+        
+        if (!fecha || !hora || !medicoId || !pacienteId) {
+            errorText.textContent = 'Todos los campos son obligatorios.';
+            alertaError.classList.remove('d-none');
+            return;
+        }
+        
+        fetch(`/citas/editar/${citaId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: new URLSearchParams({
+                'fecha': fecha,
+                'hora': hora,
+                'medico_id': medicoId,
+                'paciente_id': pacienteId
+            })
+        })
+        .then(response => {
+            if (response.ok) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('modalEditarCita'));
+                modal.hide();
+                location.reload();
+            } else {
+                errorText.textContent = 'Error al actualizar la cita.';
+                alertaError.classList.remove('d-none');
+            }
+        })
+        .catch(error => {
+            errorText.textContent = 'Error de conexión.';
+            alertaError.classList.remove('d-none');
+        });
+    });
+
+    document.getElementById('btnConfirmarEliminarCita').addEventListener('click', function() {
+        if (!citaIdAEliminar) return;
+        
+        fetch(`/citas/eliminar/${citaIdAEliminar}`, {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(response => {
+            if (response.ok) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('modalEliminarCita'));
+                modal.hide();
+                location.reload();
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+        });
+    });
+</script>
+{% endblock %}
